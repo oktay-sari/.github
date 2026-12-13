@@ -8,7 +8,11 @@
 #                   PR required, 1 approval, code-owner review, stale approvals dismissed,
 #                   last push must be approved, no force push, no deletion.
 #                   Repository admins may bypass only through a pull request.
-#   --checks a,b    with --ruleset: also require these status checks (CI job names)
+#   --checks a,b    with --ruleset: also require these status checks (CI job names).
+#                   They only count when reported by GitHub Actions, so a status posted
+#                   through the API by someone with write access cannot satisfy them.
+#   --checks-app ID with --checks: the GitHub App that must report them (default 15368,
+#                   GitHub Actions)
 #   --files DIR     copy DIR's contents into the repo on branch chore/contribution-baseline
 #                   and open a pull request. Never pushes to the default branch.
 #
@@ -17,26 +21,28 @@
 # and an existing branch or PR is reported, not overwritten.
 #
 # Needs: gh (logged in as a repo admin), git, jq.
-# Usage: repo-baseline.sh owner/repo [--discussions] [--dependabot] [--ruleset [--checks a,b]] [--files DIR] [--apply]
+# Usage: repo-baseline.sh owner/repo [--discussions] [--dependabot] [--ruleset [--checks a,b [--checks-app ID]]] [--files DIR] [--apply]
 
 set -euo pipefail
 
 RULESET_NAME="main-needs-pr"
 BRANCH="chore/contribution-baseline"
 
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 [[ $# -ge 1 ]] || usage 1
+[[ "$1" == "-h" || "$1" == "--help" ]] && usage 0
 REPO="$1"; shift
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "error: give owner/repo" >&2; exit 1; }
 
-DO_DISC=0 DO_DEP=0 DO_RULES=0 FILES_DIR="" CHECKS="" APPLY=0
+DO_DISC=0 DO_DEP=0 DO_RULES=0 FILES_DIR="" CHECKS="" CHECKS_APP=15368 APPLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --discussions) DO_DISC=1 ;;
     --dependabot)  DO_DEP=1 ;;
     --ruleset)     DO_RULES=1 ;;
     --checks)      CHECKS="${2:?--checks needs a list}"; shift ;;
+    --checks-app)  CHECKS_APP="${2:?--checks-app needs an app id}"; shift ;;
     --files)       FILES_DIR="${2:?--files needs a directory}"; shift ;;
     --apply)       APPLY=1 ;;
     -h|--help)     usage 0 ;;
@@ -45,6 +51,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ -z "$CHECKS" || $DO_RULES -eq 1 ]] || { echo "error: --checks needs --ruleset" >&2; exit 1; }
+[[ "$CHECKS_APP" =~ ^[0-9]+$ ]] || { echo "error: --checks-app must be a number" >&2; exit 1; }
 [[ -z "$FILES_DIR" || -d "$FILES_DIR" ]] || { echo "error: $FILES_DIR is not a directory" >&2; exit 1; }
 
 say()  { printf '%s\n' "$*"; }
@@ -74,7 +81,8 @@ if [[ $DO_RULES -eq 1 ]]; then
   PR_PARAMS='{"required_approving_review_count":1,"require_code_owner_review":true,
     "dismiss_stale_reviews_on_push":true,"require_last_push_approval":true,
     "required_review_thread_resolution":false,"allowed_merge_methods":["squash","merge","rebase"]}'
-  CHECKS_JSON=$(jq -cn --arg c "$CHECKS" '$c | split(",") | map(select(length>0) | {context: .})')
+  CHECKS_JSON=$(jq -cn --arg c "$CHECKS" --argjson app "$CHECKS_APP" \
+    '$c | split(",") | map(select(length>0) | {context: ., integration_id: $app})')
 
   EXISTING_ID=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name==\"$RULESET_NAME\") | .id" | head -n1)
   if [[ -n "$EXISTING_ID" ]]; then
