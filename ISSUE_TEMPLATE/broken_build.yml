@@ -1,0 +1,37 @@
+name: Broken build
+description: A build, check or test run fails.
+title: "[build] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste secrets or tokens from logs.
+  - type: input
+    id: where
+    attributes:
+      label: Branch or commit
+    validations:
+      required: true
+  - type: input
+    id: run
+    attributes:
+      label: Link to the failing run (if any)
+  - type: textarea
+    id: error
+    attributes:
+      label: Failing step and error
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: since
+    attributes:
+      label: Since when
+      options:
+        - After a specific commit or PR
+        - After a dependency or tool update
+        - Unknown
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you already tried

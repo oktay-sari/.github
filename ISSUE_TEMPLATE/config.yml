@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ideas and questions
+    url: https://github.com/oktay-sari/.github/discussions/categories/ideas
+    about: Share an idea or ask a question in Discussions first.
+  - name: Report a security problem
+    url: https://github.com/oktay-sari/.github/blob/main/SECURITY.md
+    about: Report vulnerabilities privately. Never in a public issue.
